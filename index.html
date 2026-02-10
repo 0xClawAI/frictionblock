@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>FrictionBlock</title>
+<style>
+:root {
+  --bg: #000; --surface: #1c1c1e; --surface2: #2c2c2e; --accent: #ff453a;
+  --green: #30d158; --blue: #0a84ff; --orange: #ff9f0a; --text: #fff; --text2: #8e8e93;
+  --radius: 16px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; align-items:center; -webkit-font-smoothing:antialiased; }
+.container { width:100%; max-width:420px; padding:20px; }
+h1 { font-size:34px; font-weight:700; margin:20px 0 4px; }
+.subtitle { color:var(--text2); font-size:15px; margin-bottom:24px; }
+
+/* Timer */
+.timer-ring { position:relative; width:260px; height:260px; margin:0 auto 24px; }
+.timer-ring svg { transform:rotate(-90deg); }
+.timer-ring circle { fill:none; stroke-width:8; }
+.ring-bg { stroke:var(--surface2); }
+.ring-fg { stroke:var(--accent); stroke-linecap:round; transition:stroke-dashoffset 0.5s linear, stroke 0.3s; }
+.timer-display { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; }
+.timer-display .time { font-size:56px; font-weight:200; font-variant-numeric:tabular-nums; letter-spacing:-2px; }
+.timer-display .label { font-size:13px; color:var(--text2); text-transform:uppercase; letter-spacing:1px; margin-top:4px; }
+
+/* Buttons */
+.controls { display:flex; gap:16px; justify-content:center; margin-bottom:32px; }
+.btn { width:72px; height:72px; border-radius:50%; border:none; font-size:13px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:transform 0.15s; }
+.btn:active { transform:scale(0.92); }
+.btn-start { background:rgba(48,209,88,0.25); color:var(--green); }
+.btn-stop { background:rgba(255,69,58,0.25); color:var(--accent); }
+.btn-reset { background:var(--surface2); color:var(--text2); }
+
+/* Duration picker */
+.durations { display:flex; gap:8px; justify-content:center; margin-bottom:32px; flex-wrap:wrap; }
+.dur { padding:8px 18px; border-radius:20px; background:var(--surface); color:var(--text2); border:none; font-size:15px; cursor:pointer; transition:all 0.2s; }
+.dur.active { background:var(--accent); color:#fff; }
+
+/* Blocked sites */
+.card { background:var(--surface); border-radius:var(--radius); padding:16px; margin-bottom:16px; }
+.card h2 { font-size:20px; font-weight:600; margin-bottom:12px; }
+.blocked-list { list-style:none; }
+.blocked-list li { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--surface2); font-size:15px; }
+.blocked-list li:last-child { border:none; }
+.blocked-list .remove { color:var(--accent); background:none; border:none; font-size:18px; cursor:pointer; padding:4px 8px; }
+.add-site { display:flex; gap:8px; margin-top:8px; }
+.add-site input { flex:1; background:var(--surface2); border:none; border-radius:10px; padding:10px 14px; color:var(--text); font-size:15px; outline:none; }
+.add-site button { background:var(--accent); color:#fff; border:none; border-radius:10px; padding:10px 16px; font-size:15px; font-weight:600; cursor:pointer; }
+
+/* Stats */
+.stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.stat { background:var(--surface2); border-radius:12px; padding:14px; text-align:center; }
+.stat .val { font-size:28px; font-weight:700; }
+.stat .lbl { font-size:12px; color:var(--text2); text-transform:uppercase; letter-spacing:0.5px; margin-top:4px; }
+
+/* Session log */
+.session-log { margin-top:8px; }
+.session-log .entry { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--surface2); font-size:14px; }
+.session-log .entry:last-child { border:none; }
+.session-log .entry .date { color:var(--text2); }
+
+/* Overlay */
+.overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:100; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:40px; }
+.overlay.active { display:flex; }
+.overlay h2 { font-size:28px; margin-bottom:8px; }
+.overlay p { color:var(--text2); font-size:17px; margin-bottom:24px; }
+.overlay .btn { width:auto; border-radius:14px; padding:14px 32px; height:auto; }
+
+/* Tabs */
+.tabs { display:flex; background:var(--surface); border-radius:10px; padding:2px; margin-bottom:24px; }
+.tab { flex:1; padding:8px; text-align:center; border-radius:8px; border:none; background:none; color:var(--text2); font-size:14px; font-weight:600; cursor:pointer; transition:all 0.2s; }
+.tab.active { background:var(--surface2); color:var(--text); }
+.page { display:none; }
+.page.active { display:block; }
+
+@media(prefers-color-scheme:light) {
+  :root { --bg:#f2f2f7; --surface:#fff; --surface2:#e5e5ea; --text:#000; --text2:#6c6c70; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔥 FrictionBlock</h1>
+  <p class="subtitle">Stay focused. Ship more.</p>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showPage('timer')">Timer</button>
+    <button class="tab" onclick="showPage('sites')">Block List</button>
+    <button class="tab" onclick="showPage('stats')">Stats</button>
+  </div>
+
+  <!-- Timer Page -->
+  <div id="page-timer" class="page active">
+    <div class="durations">
+      <button class="dur" data-min="15">15m</button>
+      <button class="dur active" data-min="25">25m</button>
+      <button class="dur" data-min="45">45m</button>
+      <button class="dur" data-min="60">60m</button>
+      <button class="dur" data-min="90">90m</button>
+    </div>
+    <div class="timer-ring">
+      <svg width="260" height="260">
+        <circle class="ring-bg" cx="130" cy="130" r="120"/>
+        <circle class="ring-fg" id="ring" cx="130" cy="130" r="120" stroke-dasharray="753.98" stroke-dashoffset="0"/>
+      </svg>
+      <div class="timer-display">
+        <div class="time" id="display">25:00</div>
+        <div class="label" id="state-label">Ready</div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn btn-reset" onclick="resetTimer()">Reset</button>
+      <button class="btn btn-start" id="startBtn" onclick="toggleTimer()">Start</button>
+    </div>
+  </div>
+
+  <!-- Block List Page -->
+  <div id="page-sites" class="page">
+    <div class="card">
+      <h2>Blocked Sites</h2>
+      <p style="color:var(--text2);font-size:13px;margin-bottom:12px;">These sites show a focus reminder during sessions.</p>
+      <ul class="blocked-list" id="blockedList"></ul>
+      <div class="add-site">
+        <input id="siteInput" placeholder="e.g. twitter.com" onkeydown="if(event.key==='Enter')addSite()">
+        <button onclick="addSite()">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats Page -->
+  <div id="page-stats" class="page">
+    <div class="card">
+      <h2>Today's Focus</h2>
+      <div class="stats-grid">
+        <div class="stat"><div class="val" id="statSessions">0</div><div class="lbl">Sessions</div></div>
+        <div class="stat"><div class="val" id="statMinutes">0</div><div class="lbl">Minutes</div></div>
+        <div class="stat"><div class="val" id="statStreak">0</div><div class="lbl">Day Streak</div></div>
+        <div class="stat"><div class="val" id="statTotal">0</div><div class="lbl">All-Time</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Recent Sessions</h2>
+      <div class="session-log" id="sessionLog">
+        <p style="color:var(--text2);font-size:14px;">No sessions yet. Start your first focus!</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Completion overlay -->
+<div class="overlay" id="doneOverlay">
+  <h2>🎉 Session Complete!</h2>
+  <p id="doneSummary">You focused for 25 minutes.</p>
+  <button class="btn btn-start" onclick="dismissDone()">Nice!</button>
+</div>
+
+<!-- Audio -->
+<script>
+const AC=new(window.AudioContext||window.webkitAudioContext)();
+function playDone(){
+  [0,.15,.3].forEach((d,i)=>{setTimeout(()=>{const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=[880,1108,1320][i];g.gain.setValueAtTime(0.15,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+0.5);o.start();o.stop(AC.currentTime+0.5)},d*1000)})
+}
+
+// State
+let duration=25*60, remaining=25*60, running=false, interval=null;
+const circumference=2*Math.PI*120;
+const ring=document.getElementById('ring');
+const display=document.getElementById('display');
+const stateLabel=document.getElementById('state-label');
+const startBtn=document.getElementById('startBtn');
+
+// Persistence
+function load(k,d){try{return JSON.parse(localStorage.getItem('fb_'+k))||d}catch{return d}}
+function save(k,v){localStorage.setItem('fb_'+k,JSON.stringify(v))}
+
+let blockedSites=load('sites',['twitter.com','x.com','reddit.com','instagram.com','tiktok.com','youtube.com','facebook.com','news.ycombinator.com']);
+let sessions=load('sessions',[]);
+
+function fmt(s){const m=Math.floor(s/60),sec=s%60;return `${m}:${sec.toString().padStart(2,'0')}`}
+
+function updateRing(){
+  const pct=remaining/duration;
+  ring.style.strokeDashoffset=circumference*(1-pct);
+  ring.style.stroke=pct<0.1?'var(--orange)':'var(--accent)';
+  display.textContent=fmt(remaining);
+  document.title=running?`${fmt(remaining)} — FrictionBlock`:'FrictionBlock';
+}
+
+function toggleTimer(){
+  if(running){pauseTimer()}else{startTimer()}
+}
+function startTimer(){
+  if(remaining<=0)return;
+  running=true;
+  startBtn.textContent='Pause';
+  startBtn.className='btn btn-stop';
+  stateLabel.textContent='Focusing';
+  interval=setInterval(()=>{
+    remaining--;
+    updateRing();
+    if(remaining<=0){completeSession()}
+  },1000);
+}
+function pauseTimer(){
+  running=false;
+  clearInterval(interval);
+  startBtn.textContent='Resume';
+  startBtn.className='btn btn-start';
+  stateLabel.textContent='Paused';
+}
+function resetTimer(){
+  running=false;
+  clearInterval(interval);
+  remaining=duration;
+  startBtn.textContent='Start';
+  startBtn.className='btn btn-start';
+  stateLabel.textContent='Ready';
+  updateRing();
+}
+function completeSession(){
+  clearInterval(interval);
+  running=false;
+  playDone();
+  const mins=duration/60;
+  sessions.unshift({date:new Date().toISOString(),minutes:mins});
+  save('sessions',sessions);
+  document.getElementById('doneSummary').textContent=`You focused for ${mins} minutes. Keep it up!`;
+  document.getElementById('doneOverlay').classList.add('active');
+  if(Notification.permission==='granted')new Notification('FrictionBlock',{body:`${mins} min focus session complete! 🎉`});
+  updateStats();
+  resetTimer();
+}
+function dismissDone(){document.getElementById('doneOverlay').classList.remove('active')}
+
+// Duration picker
+document.querySelectorAll('.dur').forEach(b=>{
+  b.addEventListener('click',()=>{
+    if(running)return;
+    document.querySelectorAll('.dur').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    duration=parseInt(b.dataset.min)*60;
+    remaining=duration;
+    updateRing();
+    stateLabel.textContent='Ready';
+  })
+});
+
+// Tabs
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  event.target.classList.add('active');
+  if(id==='stats')updateStats();
+}
+
+// Blocked sites
+function renderSites(){
+  const ul=document.getElementById('blockedList');
+  ul.innerHTML=blockedSites.map((s,i)=>`<li>${s}<button class="remove" onclick="removeSite(${i})">✕</button></li>`).join('');
+}
+function addSite(){
+  const input=document.getElementById('siteInput');
+  const v=input.value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  if(v&&!blockedSites.includes(v)){blockedSites.push(v);save('sites',blockedSites);renderSites()}
+  input.value='';
+}
+function removeSite(i){blockedSites.splice(i,1);save('sites',blockedSites);renderSites()}
+
+// Stats
+function updateStats(){
+  const today=new Date().toDateString();
+  const todaySessions=sessions.filter(s=>new Date(s.date).toDateString()===today);
+  document.getElementById('statSessions').textContent=todaySessions.length;
+  document.getElementById('statMinutes').textContent=todaySessions.reduce((a,s)=>a+s.minutes,0);
+  document.getElementById('statTotal').textContent=sessions.length;
+  // Streak
+  let streak=0,d=new Date();
+  while(true){
+    const ds=d.toDateString();
+    if(sessions.some(s=>new Date(s.date).toDateString()===ds)){streak++;d.setDate(d.getDate()-1)}else break;
+  }
+  document.getElementById('statStreak').textContent=streak;
+  // Log
+  const log=document.getElementById('sessionLog');
+  if(sessions.length===0){log.innerHTML='<p style="color:var(--text2);font-size:14px;">No sessions yet.</p>';return}
+  log.innerHTML=sessions.slice(0,10).map(s=>{
+    const d=new Date(s.date);
+    return `<div class="entry"><span>${s.minutes}min focus</span><span class="date">${d.toLocaleDateString()} ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span></div>`;
+  }).join('');
+}
+
+// Notification permission
+if('Notification' in window&&Notification.permission==='default')Notification.requestPermission();
+
+// Init
+updateRing();
+renderSites();
+updateStats();
+</script>
+</body>
+</html>
